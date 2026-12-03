@@ -1825,7 +1825,7 @@
                 <div class="config-quick">
                     <span class="config-quick-label"><i class="fas fa-bolt"></i> 语言</span>
                     <div class="lang-field">
-                        <input type="text" id="config-lang-in" class="config-quick-input" placeholder="en_us" autocomplete="off" spellcheck="false" title="输入语言 LANGUAGE_INPUT" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lang-menu-in">
+                        <input type="text" id="config-lang-in" class="config-quick-input" placeholder="en_us,ru_ru" autocomplete="off" spellcheck="false" title="输入语言 LANGUAGE_INPUT 逗号分隔多候选 按顺序取第一个存在的" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lang-menu-in">
                         <div class="lang-menu" id="lang-menu-in" role="listbox" aria-label="输入语言候选"></div>
                     </div>
                     <i class="fas fa-arrow-right config-quick-arrow"></i>
@@ -2687,7 +2687,7 @@
         }
 
         // ===== 配置器：只维护源语言与目标语言，随请求的 Config 发给服务端 =====
-        const 配置默认 = { LANGUAGE_INPUT: 'en_us', LANGUAGE_OUTPUT: 'zh_cn' };
+        const 配置默认 = { LANGUAGE_INPUT: ['en_us'], LANGUAGE_OUTPUT: 'zh_cn' };
         let 请求配置 = Object.assign({}, 配置默认);
 
         function 读配置() {
@@ -2716,12 +2716,27 @@
             return 副本;
         }
 
+        function 拆语言列表(值) {
+            const 原文 = 值 == null ? '' : String(值);
+            const 结果 = [];
+            const 已见 = new Set();
+            for (const 段 of 原文.split(/[\s,;|]+/)) {
+                const 码 = 段.trim();
+                if (!码) continue;
+                const 键 = 码.toLowerCase();
+                if (已见.has(键)) continue;
+                已见.add(键);
+                结果.push(码);
+            }
+            return 结果;
+        }
+
         function 归一配置(原始) {
-            const 源 = 原始 && 原始.LANGUAGE_INPUT != null ? String(原始.LANGUAGE_INPUT).trim() : '';
             const 目标 = 原始 && 原始.LANGUAGE_OUTPUT != null ? String(原始.LANGUAGE_OUTPUT).trim() : '';
             const 模型 = 原始 && 原始.LANGUAGE_MODEL != null ? String(原始.LANGUAGE_MODEL).trim() : '';
+            const 源列表 = 拆语言列表(原始 && 原始.LANGUAGE_INPUT);
             const 结果 = {
-                LANGUAGE_INPUT: 源 || 配置默认.LANGUAGE_INPUT,
+                LANGUAGE_INPUT: 源列表.length ? 源列表 : 配置默认.LANGUAGE_INPUT.slice(),
                 LANGUAGE_OUTPUT: 目标 || 配置默认.LANGUAGE_OUTPUT,
             };
             if (模型) 结果.LANGUAGE_MODEL = 模型;   // 留空就不发这个键
@@ -2774,7 +2789,7 @@
             const 前 = 编辑.value.slice(0, 光标);
             const 行 = 前.split('\n').length;
             const 列 = 光标 - 前.lastIndexOf('\n');
-            右.textContent = 请求配置.LANGUAGE_INPUT + ' → ' + 请求配置.LANGUAGE_OUTPUT
+            右.textContent = (请求配置.LANGUAGE_INPUT || []).join(',') + ' → ' + 请求配置.LANGUAGE_OUTPUT
                 + (请求配置.LANGUAGE_MODEL ? '（模型按「' + 请求配置.LANGUAGE_MODEL + '」译）' : '')
                 + ' ｜ 行 ' + 行 + '，列 ' + 列 + ' ｜ ' + 编辑.value.length + ' 字符';
             if (提示) 右.textContent = 提示 + ' ｜ ' + 右.textContent;
@@ -2795,13 +2810,14 @@
                 if (!静默) 配置提示('Config 必须是一个 JSON 对象', 'bad');
                 return null;
             }
-            const 源 = 解析.LANGUAGE_INPUT != null ? String(解析.LANGUAGE_INPUT).trim() : '';
+            const 源列表 = 拆语言列表(解析.LANGUAGE_INPUT);
+            const 源 = 源列表.join(',');
             const 目标 = 解析.LANGUAGE_OUTPUT != null ? String(解析.LANGUAGE_OUTPUT).trim() : '';
             if (!源 || !目标) {
                 if (!静默) 配置提示('LANGUAGE_INPUT 和 LANGUAGE_OUTPUT 都要填', 'bad');
                 return null;
             }
-            if (源.toLowerCase() === 目标.toLowerCase()) {
+            if (源列表.some(码 => 码.toLowerCase() === 目标.toLowerCase())) {
                 if (!静默) 配置提示('输入语言和输出语言相同，翻译没有意义', 'bad');
                 return null;
             }
@@ -2824,7 +2840,7 @@
         function 刷新配置页() {
             const 编辑 = $('config-editor-input');
             if (编辑) 编辑.value = JSON.stringify(请求配置);
-            if ($('config-lang-in')) $('config-lang-in').value = 请求配置.LANGUAGE_INPUT;
+            if ($('config-lang-in')) $('config-lang-in').value = (请求配置.LANGUAGE_INPUT || []).join(',');
             if ($('config-lang-out')) $('config-lang-out').value = 请求配置.LANGUAGE_OUTPUT;
             if ($('config-lang-model')) $('config-lang-model').value = 请求配置.LANGUAGE_MODEL || '';
             更新行号();
@@ -2833,7 +2849,7 @@
 
         function 从快捷输入生成配置() {
             const 配置 = {
-                LANGUAGE_INPUT: ($('config-lang-in') || {}).value || '',
+                LANGUAGE_INPUT: 拆语言列表(($('config-lang-in') || {}).value || ''),
                 LANGUAGE_OUTPUT: ($('config-lang-out') || {}).value || '',
             };
             const 模型 = (($('config-lang-model') || {}).value || '').trim();
@@ -2868,7 +2884,7 @@
             if (编辑) 编辑.value = JSON.stringify(请求配置);
             更新行号();
             更新编辑器状态();
-            配置提示('已自动生效：' + 请求配置.LANGUAGE_INPUT + ' → ' + 请求配置.LANGUAGE_OUTPUT, 'ok');
+            配置提示('已自动生效：' + (请求配置.LANGUAGE_INPUT || []).join(',') + ' → ' + 请求配置.LANGUAGE_OUTPUT, 'ok');
             return true;
         }
 
@@ -2880,7 +2896,7 @@
             const 编辑 = $('config-editor-input');
             if (编辑) 编辑.value = JSON.stringify(请求配置);
             更新行号();
-            配置提示('已保存：' + 请求配置.LANGUAGE_INPUT + ' → ' + 请求配置.LANGUAGE_OUTPUT
+            配置提示('已保存：' + (请求配置.LANGUAGE_INPUT || []).join(',') + ' → ' + 请求配置.LANGUAGE_OUTPUT
                 + '，之后的翻译请求都会带上它'
                 + (其它键.length ? '；这些键服务端会忽略 → ' + 其它键.join(', ') : ''), 'ok');
             更新编辑器状态();
@@ -2893,6 +2909,11 @@
         // 这里自己画列表：点一下/聚焦就列出全部语言，边打字边过滤，也能直接填任意代码。
         const 语言候选 = Array.from(document.querySelectorAll('#config-lang-list option'))
             .map(项 => ({ 代码: 项.value, 名称: (项.textContent || '').replace(项.value, '').trim() }));
+
+        function 末段语言(值) {
+            const 段 = String(值 == null ? '' : 值).split(/[\s,;|]+/).filter(项 => 项.trim());
+            return 段.length ? 段[段.length - 1].trim() : '';
+        }
 
         function 挂语言选择器(inputId, menuId) {
             const 输入 = $(inputId), 菜单 = $(menuId);
@@ -2957,7 +2978,7 @@
                         || 项.名称.toLowerCase().indexOf(词) >= 0;
                     行.style.display = 命中项 ? '' : 'none';
                     行.classList.remove('on');
-                    if (命中项) { 可见++; if (项.代码 === 输入.value.trim()) 命中 = 序; }
+                    if (命中项) { 可见++; if (项.代码 === 末段语言(输入.value)) 命中 = 序; }
                 });
                 空行.style.display = 可见 ? 'none' : '';
                 高亮 = 命中;
@@ -2968,7 +2989,8 @@
             function 选中(序) {
                 const 项 = 语言候选[序];
                 if (!项) return;
-                输入.value = 项.代码;
+                const 已有 = 拆语言列表(输入.value).filter(码 => 码.toLowerCase() !== 项.代码.toLowerCase());
+                输入.value = 已有.concat([项.代码]).join(',');
                 设置高亮(序);
                 正在选中 = true;
                 输入.dispatchEvent(new Event('input', { bubbles: true }));   // 让页面把语言同步进编辑器
@@ -2980,7 +3002,7 @@
             输入.addEventListener('focus', () => 画(''));
             输入.addEventListener('click', () => { if (!打开着()) 画(''); });
             // 打字才过滤
-            输入.addEventListener('input', () => { if (!正在选中) 画(输入.value); });
+            输入.addEventListener('input', () => { if (!正在选中) 画(末段语言(输入.value)); });
             // 这个监听在页面自己的 Enter=保存 之前注册，选中时能把它拦下来
             输入.addEventListener('keydown', e => {
                 if (e.key === 'ArrowDown') { e.preventDefault(); if (打开着()) 移动(1); else 画(''); }
@@ -4100,7 +4122,7 @@ async function remove(id, quiet) {
             });
 
             绑定点击('config-save', 保存配置);
-            绑定点击('config-reset', () => { 写配置(配置默认); 配置提示('已恢复默认：' + 配置默认.LANGUAGE_INPUT + ' → ' + 配置默认.LANGUAGE_OUTPUT, 'ok'); });
+            绑定点击('config-reset', () => { 写配置(配置默认); 配置提示('已恢复默认：' + (配置默认.LANGUAGE_INPUT || []).join(',') + ' → ' + 配置默认.LANGUAGE_OUTPUT, 'ok'); });
             挂语言选择器('config-lang-in', 'lang-menu-in');
             挂语言选择器('config-lang-out', 'lang-menu-out');
             绑定事件($('config-lang-in'), 'input', 快捷输入已改动);
