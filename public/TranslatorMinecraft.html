@@ -1770,11 +1770,11 @@
     
 </head>
 <!-- ==================== 维护开关 ====================
-     整站维护：<body> 的 data-maintenance 现在是 "true"（就是下面这行），恢复服务时改回 "false"。
+     整站维护：<body> 的 data-maintenance 现在是 "false"（就是下面这行），关闭服务时改回 "true"。
      页面就只显示「系统维护中」那张卡片，侧栏和所有功能页都不显示。
      临时预览（不用改文件、不用重新部署）：网址后面加 ?维护=1 走维护页；加 ?维护=0 强制正常。
      =================================================== -->
-<body data-maintenance="true">
+<body data-maintenance="false">
     <div class="maintenance-page" id="maintenance-page">
         <div class="maintenance-card">
             <h3>
